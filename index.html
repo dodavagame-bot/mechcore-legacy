@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MechCore Legacy — Robot Arm Simulator</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#0a0a0a;--panel:#141414;--panel2:#1c1c1c;--line:#2b2b2b;--text:#f5f5f5;--muted:#a8a8a8;--red:#e10600}
+  body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+  header{border-bottom:3px solid var(--red);padding:28px 20px 22px;background:#000}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+  .kicker{color:var(--red);font-weight:700;letter-spacing:3px;font-size:12px;text-transform:uppercase}
+  h1{font-size:clamp(30px,6vw,52px);line-height:1.05;letter-spacing:-1px;margin:8px 0}
+  h1 span{color:var(--red)}
+  .sub{color:var(--muted);max-width:720px;font-size:17px}
+  main{padding:28px 0 40px}
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:16px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h2{font-size:18px;margin-bottom:6px}
+  .card p{color:var(--muted);font-size:14px}
+  .slider{margin:18px 0}
+  .slider label{display:flex;justify-content:space-between;gap:10px;font-weight:700;margin-bottom:8px}
+  .slider label output{font-family:"Courier New",monospace}
+  .slider .hint{color:var(--muted);font-size:13px;margin-top:6px}
+  input[type=range]{width:100%;accent-color:var(--red);height:28px;cursor:pointer}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+  button{background:#fff;color:#000;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer;font-size:15px}
+  button:hover{opacity:.88}
+  button.red{background:var(--red);color:#fff}
+  button.ghost{background:transparent;color:#fff;border:1px solid var(--line)}
+  canvas{width:100%;height:auto;display:block;background:#0f0f0f;border:1px solid var(--line);border-radius:10px;margin-top:14px;cursor:crosshair;touch-action:manipulation}
+  .readout{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center}
+  .stat .num{font-family:"Courier New",monospace;font-size:24px;font-weight:700}
+  .stat .name{color:var(--muted);font-size:13px;margin-top:2px}
+  .verdict{margin-top:14px;border-left:4px solid var(--red);padding:12px 16px;background:var(--panel2);border-radius:0 10px 10px 0;color:var(--muted)}
+  .verdict b{color:#fff}
+  .note{border-left:4px solid var(--red);background:var(--panel);padding:16px 18px;margin-top:16px;border-radius:0 12px 12px 0;color:var(--muted)}
+  .note b{color:#fff}
+  footer{border-top:1px solid var(--line);padding:22px 20px;color:var(--muted);font-size:14px;background:#000}
+  footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:0}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}.readout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker">Robotics &middot; Arm Simulator</div>
+    <h1>MECHCORE <span>LEGACY</span></h1>
+    <p class="sub">Move each joint with a slider, or tap a target on the screen and let the math move the arm there. Open and close the gripper to pick things up.</p>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <section class="grid">
+      <article class="card">
+        <h2>Joint Controls</h2>
+        <p>Link 1 (upper arm): 28 cm. Link 2 (forearm): 24 cm. Max reach: 52 cm.</p>
+
+        <div class="slider">
+          <label for="shoulder">Shoulder joint <output id="shoulderOut">55&deg;</output></label>
+          <input id="shoulder" type="range" min="-20" max="180" step="1" value="55">
+          <div class="hint">Lifts the whole arm up and down.</div>
+        </div>
+
+        <div class="slider">
+          <label for="elbow">Elbow joint <output id="elbowOut">-45&deg;</output></label>
+          <input id="elbow" type="range" min="-150" max="150" step="1" value="-45">
+          <div class="hint">Bends the forearm. Negative bends down, positive bends up.</div>
+        </div>
+
+        <div class="slider">
+          <label for="wrist">Wrist joint <output id="wristOut">0&deg;</output></label>
+          <input id="wrist" type="range" min="-90" max="90" step="1" value="0">
+          <div class="hint">Turns the gripper. The wrist does not change where the hand is.</div>
+        </div>
+
+        <div class="slider">
+          <label for="grip">Gripper <output id="gripOut">60% open</output></label>
+          <input id="grip" type="range" min="0" max="100" step="1" value="60">
+          <div class="hint">0% is fully closed. 100% is fully open.</div>
+        </div>
+
+        <div class="controls">
+          <button class="red" id="gripToggle" type="button">Close Gripper</button>
+          <button class="ghost" data-pose="home" type="button">Home</button>
+          <button class="ghost" data-pose="reach" type="button">Reach Forward</button>
+          <button class="ghost" data-pose="pick" type="button">Pick Up</button>
+        </div>
+        <div class="verdict" id="verdict"><b>Ready.</b> Move a slider, or tap anywhere inside the dashed circle.</div>
+      </article>
+
+      <article class="card">
+        <h2>Arm View</h2>
+        <p>Tap or click a target. The dashed circle is everything the arm can reach. The red cross is your target.</p>
+        <canvas id="scene" width="820" height="560" aria-label="Robot arm. Click to set a target for the hand."></canvas>
+        <div class="readout">
+          <div class="stat"><div class="num" id="posX">-- cm</div><div class="name">Hand X (sideways)</div></div>
+          <div class="stat"><div class="num" id="posY">-- cm</div><div class="name">Hand Y (height)</div></div>
+          <div class="stat"><div class="num" id="reachVal">-- cm</div><div class="name">Distance from base</div></div>
+        </div>
+      </article>
+    </section>
+
+    <div class="note"><b>How the tap works:</b> this is inverse kinematics. You pick where the hand should go, and the code works backward to find the shoulder and elbow angles. If the target is too far, the arm stretches toward it as far as it can and tells you.</div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MechCore Legacy &mdash; built by Nemour</span>
+    <span>Black / White / Red &middot; No external images &middot; Works offline</span>
+  </div>
+</footer>
+
+<script>
+"use strict";
+
+// ----- Arm geometry (centimeters) -----
+var L1 = 28; // upper arm
+var L2 = 24; // forearm
+var BASE = { x: 410, y: 470 }; // base position on the canvas, in pixels
+var SCALE = 7.4; // pixels per centimeter
+
+var target = null; // {x, y} in cm from the base, or null
+var anim = null;   // running pose animation
+
+function el(id) { return document.getElementById(id); }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function rad(deg) { return deg * Math.PI / 180; }
+function deg(r) { return r * 180 / Math.PI; }
+
+function angles() {
+  return {
+    shoulder: Number(el("shoulder").value),
+    elbow: Number(el("elbow").value),
+    wrist: Number(el("wrist").value),
+    grip: Number(el("grip").value)
+  };
+}
+
+// Forward kinematics: angles -> joint positions (cm from base)
+function forward(a) {
+  var s = rad(a.shoulder);
+  var e = rad(a.shoulder + a.elbow);
+  var elbowPt = { x: L1 * Math.cos(s), y: L1 * Math.sin(s) };
+  var handPt = { x: elbowPt.x + L2 * Math.cos(e), y: elbowPt.y + L2 * Math.sin(e) };
+  return { elbow: elbowPt, hand: handPt };
+}
+
+// Inverse kinematics: target (cm) -> shoulder + elbow angles (degrees)
+// Returns null if the target is out of reach, after clamping it to max reach.
+function inverse(tx, ty) {
+  var dist = Math.sqrt(tx * tx + ty * ty);
+  var maxReach = L1 + L2 - 0.5;
+  var reachable = dist <= maxReach && dist >= Math.abs(L1 - L2) + 0.5;
+  var cx = tx, cy = ty;
+  if (dist > maxReach) { cx = tx / dist * maxReach; cy = ty / dist * maxReach; }
+  if (dist < 0.001) { cx = maxReach; cy = 0; }
+
+  var d = clamp(Math.sqrt(cx * cx + cy * cy), 0.001, L1 + L2 - 0.001);
+  var cosElbow = clamp((d * d - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1);
+  var elbowRad = -Math.acos(cosElbow); // elbow-down pose, like a real arm reaching forward
+  var shoulderRad = Math.atan2(cy, cx) -
+    Math.atan2(L2 * Math.sin(elbowRad), L1 + L2 * Math.cos(elbowRad));
+
+  return {
+    shoulder: deg(shoulderRad),
+    elbow: deg(elbowRad),
+    reachable: reachable,
+    clamped: { x: cx, y: cy }
+  };
+}
+
+// ----- Drawing -----
+function toPx(p) { return { x: BASE.x + p.x * SCALE, y: BASE.y - p.y * SCALE }; }
+
+function draw() {
+  var canvas = el("scene");
+  var ctx = canvas.getContext("2d");
+  var w = canvas.width, h = canvas.height;
+  var a = angles();
+  var pts = forward(a);
+
+  ctx.fillStyle = "#0f0f0f";
+  ctx.fillRect(0, 0, w, h);
+
+  // Grid every 10 cm
+  ctx.strokeStyle = "#202020";
+  ctx.lineWidth = 1;
+  var gx, gy;
+  for (gx = -50; gx <= 50; gx += 10) {
+    var px = BASE.x + gx * SCALE;
+    ctx.beginPath(); ctx.moveTo(px, 16); ctx.lineTo(px, BASE.y); ctx.stroke();
+  }
+  for (gy = 0; gy <= 50; gy += 10) {
+    var py = BASE.y - gy * SCALE;
+    ctx.beginPath(); ctx.moveTo(24, py); ctx.lineTo(w - 24, py); ctx.stroke();
+  }
+
+  // Reach circle (dashed)
+  ctx.strokeStyle = "rgba(255,255,255,0.4)";
+  ctx.setLineDash([7, 7]);
+  ctx.beginPath();
+  ctx.arc(BASE.x, BASE.y, (L1 + L2) * SCALE, Math.PI, 0);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#a8a8a8";
+  ctx.font = "13px Arial";
+  ctx.fillText("max reach 52 cm", BASE.x + (L1 + L2) * SCALE - 118, BASE.y - 10);
+
+  // Floor
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, BASE.y, w, 3);
+  ctx.fillStyle = "#1c1c1c";
+  ctx.fillRect(0, BASE.y + 3, w, h - BASE.y);
+
+  // Target cross
+  if (target) {
+    var tp = toPx(target);
+    ctx.strokeStyle = "#e10600";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tp.x - 11, tp.y); ctx.lineTo(tp.x + 11, tp.y);
+    ctx.moveTo(tp.x, tp.y - 11); ctx.lineTo(tp.x, tp.y + 11);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  var basePx = toPx({ x: 0, y: 0 });
+  var elbowPx = toPx(pts.elbow);
+  var handPx = toPx(pts.hand);
+
+  // Links (thick lines with round ends)
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 20;
+  ctx.beginPath(); ctx.moveTo(basePx.x, basePx.y - 18); ctx.lineTo(elbowPx.x, elbowPx.y); ctx.stroke();
+  ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(elbowPx.x, elbowPx.y); ctx.lineTo(handPx.x, handPx.y); ctx.stroke();
+  // Red center stripes
+  ctx.strokeStyle = "#e10600";
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(basePx.x, basePx.y - 18); ctx.lineTo(elbowPx.x, elbowPx.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(elbowPx.x, elbowPx.y); ctx.lineTo(handPx.x, handPx.y); ctx.stroke();
+  ctx.lineCap = "butt";
+
+  drawGripper(ctx, handPx, a);
+  drawJoint(ctx, basePx.x, basePx.y - 18, 15);
+  drawJoint(ctx, elbowPx.x, elbowPx.y, 13);
+  drawJoint(ctx, handPx.x, handPx.y, 10);
+
+  // Base pedestal
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(BASE.x - 44, BASE.y - 16, 88, 16);
+  ctx.fillStyle = "#e10600";
+  ctx.fillRect(BASE.x - 44, BASE.y - 16, 88, 4);
+}
+
+function drawJoint(ctx, x, y, r) {
+  ctx.fillStyle = "#0a0a0a";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#e10600";
+  ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 1;
+}
+
+function drawGripper(ctx, handPx, a) {
+  // Gripper points along forearm direction + wrist angle.
+  var dir = rad(a.shoulder + a.elbow + a.wrist);
+  var open = 4 + (a.grip / 100) * 20; // finger gap in pixels
+  var len = 34;
+  var tipX = handPx.x + Math.cos(dir) * len;
+  var tipY = handPx.y - Math.sin(dir) * len;
+  var perpX = Math.cos(dir + Math.PI / 2);
+  var perpY = -Math.sin(dir + Math.PI / 2);
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  [1, -1].forEach(function (side) {
+    var rootX = handPx.x + perpX * open * side * 0.4;
+    var rootY = handPx.y + perpY * open * side * 0.4;
+    var midX = handPx.x + Math.cos(dir) * len * 0.55 + perpX * open * side;
+    var midY = handPx.y - Math.sin(dir) * len * 0.55 + perpY * open * side;
+    var endX = tipX + perpX * open * side;
+    var endY = tipY + perpY * open * side;
+    ctx.beginPath();
+    ctx.moveTo(rootX, rootY);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+  });
+  ctx.lineCap = "butt";
+  ctx.lineWidth = 1;
+}
+
+// ----- Readouts -----
+function render(message) {
+  var a = angles();
+  var pts = forward(a);
+  el("shoulderOut").textContent = Math.round(a.shoulder) + "°";
+  el("elbowOut").textContent = Math.round(a.elbow) + "°";
+  el("wristOut").textContent = Math.round(a.wrist) + "°";
+  el("gripOut").textContent = Math.round(a.grip) + "% open";
+  el("gripToggle").textContent = a.grip > 5 ? "Close Gripper" : "Open Gripper";
+  el("posX").textContent = pts.hand.x.toFixed(1) + " cm";
+  el("posY").textContent = pts.hand.y.toFixed(1) + " cm";
+  el("reachVal").textContent =
+    Math.sqrt(pts.hand.x * pts.hand.x + pts.hand.y * pts.hand.y).toFixed(1) + " cm";
+  if (message) { el("verdict").innerHTML = message; }
+  draw();
+}
+
+// ----- Smooth pose animation -----
+function animateTo(pose, message) {
+  var start = angles();
+  var startTime = null;
+  var duration = 650;
+  if (anim) { cancelAnimationFrame(anim); }
+  function frame(ts) {
+    if (!startTime) { startTime = ts; }
+    var t = clamp((ts - startTime) / duration, 0, 1);
+    var ease = t * t * (3 - 2 * t);
+    ["shoulder", "elbow", "wrist", "grip"].forEach(function (key) {
+      if (pose[key] !== undefined) {
+        el(key).value = start[key] + (pose[key] - start[key]) * ease;
+      }
+    });
+    render(t >= 1 ? message : null);
+    if (t < 1) { anim = requestAnimationFrame(frame); }
+    else { anim = null; }
+  }
+  anim = requestAnimationFrame(frame);
+}
+
+// ----- Events -----
+["shoulder", "elbow", "wrist", "grip"].forEach(function (id) {
+  el(id).addEventListener("input", function () {
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    render("<b>Manual control.</b> Shoulder " + el("shoulder").value + "°, elbow " +
+      el("elbow").value + "°, wrist " + el("wrist").value + "°.");
+  });
+});
+
+el("gripToggle").addEventListener("click", function () {
+  var open = angles().grip <= 5;
+  animateTo({ grip: open ? 80 : 0 },
+    open ? "<b>Gripper open.</b> Ready to grab." : "<b>Gripper closed.</b> Holding tight.");
+});
+
+var POSES = {
+  home:  { pose: { shoulder: 90, elbow: -90, wrist: 0, grip: 60 },
+           msg: "<b>Home pose.</b> Arm folded up, gripper open." },
+  reach: { pose: { shoulder: 35, elbow: -15, wrist: -20, grip: 80 },
+           msg: "<b>Reach forward.</b> Arm stretched out in front." },
+  pick:  { pose: { shoulder: 18, elbow: -38, wrist: -70, grip: 0 },
+           msg: "<b>Pick up.</b> Hand low, gripper closed on the object." }
+};
+document.querySelectorAll("[data-pose]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    var entry = POSES[btn.getAttribute("data-pose")];
+    target = null;
+    animateTo(entry.pose, entry.msg);
+  });
+});
+
+el("scene").addEventListener("click", function (event) {
+  var canvas = el("scene");
+  var rect = canvas.getBoundingClientRect();
+  // Convert the click to canvas pixels, then to centimeters from the base.
+  var cx = (event.clientX - rect.left) * (canvas.width / rect.width);
+  var cy = (event.clientY - rect.top) * (canvas.height / rect.height);
+  var tx = (cx - BASE.x) / SCALE;
+  var ty = (BASE.y - cy) / SCALE;
+  if (ty < 0) { ty = 0; }
+
+  var result = inverse(tx, ty);
+  target = { x: tx, y: ty };
+  var pose = {
+    shoulder: clamp(result.shoulder, -20, 180),
+    elbow: clamp(result.elbow, -150, 150)
+  };
+  var msg = result.reachable
+    ? "<b>Target reached.</b> Hand moved to X " + tx.toFixed(1) + " cm, Y " + ty.toFixed(1) +
+      " cm. Shoulder " + Math.round(pose.shoulder) + "°, elbow " + Math.round(pose.elbow) + "°."
+    : "<b>Too far.</b> That target is outside the 52 cm reach. The arm stretched as far as it can toward it.";
+  animateTo(pose, msg);
+});
+
+window.addEventListener("resize", draw);
+render();
+</script>
+</body>
+</html>
